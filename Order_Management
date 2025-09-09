@@ -1,0 +1,181 @@
+import mysql.connector
+from tabulate import tabulate
+import csv
+
+# Database connection
+def create_connection():
+    return mysql.connector.connect(
+        host="localhost",
+        user="root",
+        password="password",
+        database="order_db"
+    )
+
+# Initialize DB
+def init_db():
+    conn = create_connection()
+    cursor = conn.cursor()
+    cursor.execute("CREATE DATABASE IF NOT EXISTS order_db")
+    cursor.execute("USE order_db")
+    cursor.execute('''CREATE TABLE IF NOT EXISTS orders (
+                        order_id INT PRIMARY KEY,
+                        customer_name VARCHAR(50),
+                        product_name VARCHAR(50),
+                        quantity INT,
+                        price FLOAT,
+                        total_amount FLOAT
+                    )''')
+    conn.commit()
+    conn.close()
+
+class Order:
+    def __init__(self, order_id, customer_name, product_name, quantity, price):
+        self.order_id = order_id
+        self.customer_name = customer_name
+        self.product_name = product_name
+        self.quantity = quantity
+        self.price = price
+        self.total_amount = quantity * price
+
+class OrderManager:
+    def __init__(self):
+        init_db()
+
+    def accept(self):
+        order_id = int(input("Enter Order ID: "))
+        customer_name = input("Enter Customer Name: ")
+        product_name = input("Enter Product Name: ")
+        quantity = int(input("Enter Quantity: "))
+        price = float(input("Enter Price per item: "))
+
+        conn = create_connection()
+        cursor = conn.cursor()
+
+        # Check duplicate ID
+        cursor.execute("SELECT * FROM orders WHERE order_id=%s", (order_id,))
+        if cursor.fetchone():
+            print("❌ Order ID already exists!")
+            conn.close()
+            return
+
+        order = Order(order_id, customer_name, product_name, quantity, price)
+        cursor.execute("INSERT INTO orders VALUES (%s, %s, %s, %s, %s, %s)",
+                       (order.order_id, order.customer_name, order.product_name,
+                        order.quantity, order.price, order.total_amount))
+        conn.commit()
+        conn.close()
+        print("✅ Order added successfully!")
+
+    def display(self):
+        conn = create_connection()
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM orders")
+        records = cursor.fetchall()
+        conn.close()
+
+        if records:
+            print(tabulate(records, headers=["Order ID", "Customer Name", "Product", "Qty", "Price", "Total"], tablefmt="grid"))
+        else:
+            print("No orders found!")
+
+    def search(self):
+        choice = input("Search by (1) Order ID or (2) Customer Name? ")
+        conn = create_connection()
+        cursor = conn.cursor()
+
+        if choice == '1':
+            oid = int(input("Enter Order ID: "))
+            cursor.execute("SELECT * FROM orders WHERE order_id=%s", (oid,))
+        else:
+            name = input("Enter Customer Name: ")
+            cursor.execute("SELECT * FROM orders WHERE customer_name LIKE %s", ('%' + name + '%',))
+
+        record = cursor.fetchall()
+        conn.close()
+
+        if record:
+            print(tabulate(record, headers=["Order ID", "Customer Name", "Product", "Qty", "Price", "Total"], tablefmt="grid"))
+        else:
+            print("Order not found!")
+
+    def delete(self):
+        oid = int(input("Enter Order ID to delete: "))
+        conn = create_connection()
+        cursor = conn.cursor()
+        cursor.execute("DELETE FROM orders WHERE order_id=%s", (oid,))
+        conn.commit()
+        conn.close()
+        print("✅ Order deleted successfully!" if cursor.rowcount else "❌ Order not found!")
+
+    def update(self):
+        oid = int(input("Enter Order ID to update: "))
+        conn = create_connection()
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM orders WHERE order_id=%s", (oid,))
+        if not cursor.fetchone():
+            print("❌ Order not found!")
+            conn.close()
+            return
+
+        customer_name = input("Enter new Customer Name: ")
+        product_name = input("Enter new Product Name: ")
+        quantity = int(input("Enter new Quantity: "))
+        price = float(input("Enter new Price per item: "))
+        total_amount = quantity * price
+
+        cursor.execute("UPDATE orders SET customer_name=%s, product_name=%s, quantity=%s, price=%s, total_amount=%s WHERE order_id=%s",
+                       (customer_name, product_name, quantity, price, total_amount, oid))
+        conn.commit()
+        conn.close()
+        print("✅ Order updated successfully!")
+
+    def export_to_csv(self):
+        conn = create_connection()
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM orders")
+        records = cursor.fetchall()
+        conn.close()
+
+        if records:
+            with open("orders_export.csv", "w", newline='') as file:
+                writer = csv.writer(file)
+                writer.writerow(["Order ID", "Customer Name", "Product", "Quantity", "Price", "Total"])
+                writer.writerows(records)
+            print("✅ Orders exported to orders_export.csv")
+        else:
+            print("No orders to export!")
+
+def main():
+    manager = OrderManager()
+
+    while True:
+        print("\n--- Order Management System ---")
+        print("1. Add Order")
+        print("2. Display Orders")
+        print("3. Search Order")
+        print("4. Delete Order")
+        print("5. Update Order")
+        print("6. Export Orders to CSV")
+        print("7. Exit")
+
+        choice = input("Enter your choice: ")
+        if choice == '1':
+            manager.accept()
+        elif choice == '2':
+            manager.display()
+        elif choice == '3':
+            manager.search()
+        elif choice == '4':
+            manager.delete()
+        elif choice == '5':
+            manager.update()
+        elif choice == '6':
+            manager.export_to_csv()
+        elif choice == '7':
+            print("Exiting...")
+            break
+        else:
+            print("❌ Invalid choice!")
+
+if __name__ == "__main__":
+    main()
